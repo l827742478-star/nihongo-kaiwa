@@ -1,3 +1,148 @@
+/* 12-05 学习目录与首次使用引导 */
+const Guide739 = (() => {
+  const escape = value => String(value ?? '').replace(/[&<>"']/g, c =>
+    ({'&':'&amp;', '<':'&lt;', '>':'&gt;', '"':'&quot;', "'":'&#39;'}[c]));
+  const link = (href, title, detail, attr = '') => `<a ${attr} href="${escape(href)}"><b>${escape(title)}</b>${detail ? `<span>${escape(detail)}</span>` : ''}</a>`;
+  const quick = rows => `<section class="contents739" data-guide-home aria-label="这里有什么"><h2>这里有什么</h2>
+    ${rows.filter(Boolean).map(row => link(...row, 'data-quick739')).join('')}</section>`;
+  const contents = (title, groups, back = '#/') => {
+    const shown = groups.filter(([, entries]) => entries.length);
+    return `<div class="contents739 contents739-full" data-catalog739>
+      <a class="contents739-back" href="${escape(back)}">‹ 返回首页</a><h1 tabindex="-1">${escape(title)}</h1>
+      <p>${shown.reduce((sum, [, entries]) => sum + entries.length, 0)} 条学习内容</p>
+      <nav class="contents739-jump" aria-label="跳到分类">${shown.map(([label], i) => `<button type="button" data-jump739="${i}">${escape(label)}</button>`).join('')}</nav>
+      ${shown.map(([label, entries], i) => `<section id="contents739-${i}"><h2 tabindex="-1">${escape(label)} <small>${entries.length} 条</small></h2>
+        ${entries.map(([href, title, detail]) => link(href, title, detail, 'data-entry739')).join('')}</section>`).join('')}</div>`;
+  };
+  const grouped = (items, category, row) => {
+    const groups = new Map();
+    for (const item of items) {
+      const name = category(item);
+      if (!groups.has(name)) groups.set(name, []);
+      groups.get(name).push(row(item));
+    }
+    return [...groups];
+  };
+  const replay = '<button type="button" class="replay739" data-replay739>再看一遍使用引导</button>';
+  const shop = (name, phase = 'study') => `<span class="shop-top-739" data-shop="${phase}">${escape(name)}</span>`;
+  let config, pending, frame = 0;
+  const local = (key, value) => {
+    try { if (value) localStorage.setItem(key, value); else return localStorage.getItem(key); } catch {}
+  };
+  function visible(selector) {
+    const items = [...document.querySelectorAll(selector)];
+    return items.find(el => {
+      const r = el.getBoundingClientRect();
+      const style = getComputedStyle(el);
+      return r.width > 0 && r.height > 0 && r.right > 0 && r.left < innerWidth &&
+        style.visibility === 'visible' && !el.closest('[inert],[hidden]');
+    });
+  }
+  function open(steps, key) {
+    const previous = document.activeElement;
+    const scroll = window.scrollY;
+    let index = 0, target;
+    const panel = document.createElement('div');
+    panel.className = 'guide739';
+    panel.setAttribute('role', 'dialog');
+    panel.setAttribute('aria-modal', 'true');
+    panel.setAttribute('aria-labelledby', 'guide739-title');
+    panel.innerHTML = `<div class="guide739-hole" aria-hidden="true"></div><div class="guide739-tip">
+      <p class="guide739-step"></p><h2 id="guide739-title"></h2><p class="guide739-copy"></p>
+      <div class="guide739-actions"><button type="button" data-skip739>跳过</button><button type="button" data-next739>下一步</button></div></div>`;
+    document.body.append(panel);
+    const hole = panel.firstElementChild;
+    const tip = panel.lastElementChild;
+    const skip = panel.querySelector('[data-skip739]');
+    const next = panel.querySelector('[data-next739]');
+    function position() {
+      if (!target?.isConnected) target = visible(steps[index][0]);
+      if (!target) { finish(); return; }
+      const r = target.getBoundingClientRect(), margin = 6;
+      const left = Math.max(0, r.left - margin), top = Math.max(0, r.top - margin);
+      const right = Math.min(innerWidth, r.right + margin), bottom = Math.min(innerHeight, r.bottom + margin);
+      Object.assign(hole.style, {left: left+'px', top: top+'px', width: Math.max(0, right-left)+'px', height: Math.max(0, bottom-top)+'px'});
+      const above = top - tip.offsetHeight - 12;
+      const below = bottom + 12;
+      tip.style.top = (below + tip.offsetHeight <= innerHeight - 12 ? below :
+        above >= 12 ? above : Math.max(12, innerHeight - tip.offsetHeight - 12)) + 'px';
+    }
+    function paint() {
+      const [selector, title, detail] = steps[index];
+      target = visible(selector);
+      if (!target) { finish(); return; }
+      const rect = target.getBoundingClientRect();
+      if (rect.top < 0 || rect.bottom > innerHeight || rect.height > innerHeight / 2) {
+        target.scrollIntoView({block:'center', inline:'nearest', behavior:'instant'});
+      }
+      panel.querySelector('.guide739-step').textContent = `${index+1} / ${steps.length}`;
+      panel.querySelector('h2').textContent = title;
+      panel.querySelector('.guide739-copy').textContent = detail;
+      next.textContent = index === steps.length - 1 ? '开始用' : '下一步';
+      position();
+      next.focus({preventScroll:true});
+    }
+    function finish() {
+      local(key, '1');
+      removeEventListener('resize', resize);
+      document.removeEventListener('keydown', keyboard, true);
+      panel.remove();
+      window.scrollTo({top:scroll, behavior:'instant'});
+      if (previous?.isConnected) previous.focus({preventScroll:true});
+    }
+    function resize() {
+      target = visible(steps[index][0]);
+      if (target) position();
+    }
+    function keyboard(event) {
+      if (event.key === 'Escape') { event.preventDefault(); finish(); }
+      if (event.key !== 'Tab') return;
+      event.preventDefault();
+      (document.activeElement === skip ? next : skip).focus({preventScroll:true});
+    }
+    addEventListener('resize', resize);
+    document.addEventListener('keydown', keyboard, true);
+    panel.addEventListener('wheel', event => event.preventDefault(), {passive:false});
+    skip.addEventListener('click', finish);
+    next.addEventListener('click', () => { if (++index === steps.length) finish(); else paint(); });
+    paint();
+  }
+  function check() {
+    if (!config || frame) return;
+    frame = requestAnimationFrame(() => {
+      frame = 0;
+      const { key, steps, allowed } = config;
+      if (!pending || !allowed() ||
+          !document.querySelector('[data-guide-home]') || document.querySelector('.guide739')) return;
+      const shown = steps().filter(step => step && visible(step[0]));
+      if (shown.length < 3) return;
+      pending = false;
+      try { sessionStorage.removeItem(key + '-replay'); } catch {}
+      open(shown, key);
+    });
+  }
+  function enable(key, home, steps, allowed = () => true) {
+    config = {key: key + '-guide-1205', home, steps, allowed};
+    try { pending = sessionStorage.getItem(config.key + '-replay') === '1'; } catch {}
+    check();
+  }
+  document.addEventListener('click', event => {
+    const jump = event.target.closest('[data-jump739]');
+    if (jump) {
+      const section = document.getElementById('contents739-' + jump.dataset.jump739);
+      section?.scrollIntoView({block:'start'});
+      section?.querySelector('h2')?.focus({preventScroll:true});
+    }
+    const button = event.target.closest('[data-replay739]');
+    if (!button || !config) return;
+    pending = true;
+    try { sessionStorage.setItem(config.key + '-replay', '1'); } catch {}
+    if (!document.querySelector('[data-guide-home]')) location.href = config.home;
+    check();
+  });
+  return { quick, contents, grouped, replay, shop, enable, check };
+})();
+
 const D = window.DATA, $app = document.getElementById('app'), P = document.getElementById('player');
 const esc = s => String(s).replace(/[&<>"]/g, c => ({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;'}[c]));
 const src = k => 'audio/' + k + '.mp3';
@@ -104,13 +249,13 @@ function showKw(k) {
 // 收藏：key = 站|类型|序号
 const favs = () => store.get('fav', []);
 const isFav = k => favs().includes(k);
-const star = k => `<span class="star${isFav(k) ? ' on' : ''}" data-f="${k}" role="button" aria-label="收藏">${isFav(k) ? '★' : '☆'}</span>`;
+const star = k => `<span class="star${isFav(k) ? ' on' : ''}" data-f="${k}" role="button" aria-label="收藏">${ic('star', 18)}</span>`;
 function bindStar(root) {
   root.querySelectorAll('[data-f]').forEach(b => b.onclick = e => {
     e.stopPropagation(); e.preventDefault();
     const k = b.dataset.f, f = favs(), i = f.indexOf(k);
     i >= 0 ? f.splice(i, 1) : f.unshift(k); store.set('fav', f);
-    root.querySelectorAll(`[data-f="${k}"]`).forEach(x => { x.classList.toggle('on', i < 0); x.textContent = i < 0 ? '★' : '☆'; });
+    root.querySelectorAll(`[data-f="${k}"]`).forEach(x => { x.classList.toggle('on', i < 0); });
   });
 }
 // 打卡：学过的日子
@@ -135,6 +280,11 @@ const I = {
   slow: '<circle cx="12" cy="13" r="8"/><path d="M12 9v4l2.5 2M10 2h4"/>',
   loop: '<path d="M17 2l3 3-3 3"/><path d="M4 11V9a4 4 0 0 1 4-4h12M7 22l-3-3 3-3"/><path d="M20 13v2a4 4 0 0 1-4 4H4"/>',
   left: '<path d="M15 5l-7 7 7 7"/>',
+  calendar: '<rect x="3" y="5" width="18" height="16" rx="2"/><path d="M16 3v4M8 3v4M3 10h18"/>',
+  star: '<path d="m12 3 2.8 5.7 6.2.9-4.5 4.4 1.1 6.2-5.6-2.9-5.6 2.9 1.1-6.2L3 9.6l6.2-.9z"/>',
+  train: '<rect x="5" y="3" width="14" height="15" rx="3"/><path d="M5 11h14M8 21l2-3m6 3-2-3m-6-4h.01M16 14h.01"/>',
+  puzzle: '<path d="M4 4h6a2 2 0 1 1 4 0h6v6a2 2 0 1 0 0 4v6h-6a2 2 0 1 0-4 0H4v-6a2 2 0 1 1 0-4z"/>',
+  cards: '<rect x="7" y="3" width="13" height="16" rx="2"/><path d="M4 7v13a1 1 0 0 0 1 1h11M11 8h5m-5 4h5"/>',
   right: '<path d="M9 5l7 7-7 7"/>',
 };
 const ic = (n, s = 20) => `<svg width="${s}" height="${s}" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">${I[n]}</svg>`;
@@ -177,57 +327,200 @@ function stop() { onEnd = null; P.pause(); busy(false); }
 // ---------- router ----------
 function route() {
   stop(); stopRec();
+  if (location.hash === '#/catalogue') {
+    $app.innerHTML = Guide739.contents('口语练习目录', Guide739.grouped(
+      D.flatMap(sc => sc.dialogues.map((item, i) => [sc, item, i])),
+      ([sc]) => gname(sc.group),
+      ([sc, item, i]) => [`#/s/${sc.no}/d/${i}`, shadowName739(item.title), shadowName739(sc.name)]
+    ));
+    window.scrollTo(0, 0);
+    return;
+  }
   const v = location.hash.match(/^#\/v\/(\d+)/);
   const vv = v && (window.VLOG || []).find(x => x.no === v[1]);
   if (vv) { vlogPage(vv); window.scrollTo(0, 0); return; }
   if (location.hash === '#/fav/c') { cardPage(); window.scrollTo(0, 0); return; }
-  if (location.hash.startsWith('#/fav')) { favPage(location.hash === '#/fav/p'); window.scrollTo(0, 0); return; }
+  if (location.hash.startsWith('#/fav')) { favPage(location.hash === '#/fav/p'); $app.insertAdjacentHTML('beforeend', Guide739.replay); window.scrollTo(0, 0); return; }
   const m = location.hash.match(/^#\/s\/(\d+)(?:\/(\w+))?(?:\/(\d+))?/);
   const sc = m && D.find(s => s.no === m[1]);
-  sc ? scene(sc, m[2] || 'd', +(m[3] || 0)) : home();
+  if (sc) scene(sc, m[2] || 'd', +(m[3] || 0)); else { home(); Guide739.check(); }
+  if (location.hash === '#games739') requestAnimationFrame(() => document.getElementById('games739')?.scrollIntoView({block:'center'}));
   window.scrollTo(0, 0);
 }
 addEventListener('hashchange', route);
 
-// ---------- home: 一条路线图 ----------
+// ---------- home: 100 站路线图 ----------
+const shadowName739 = title => title.replaceAll('开通','开始用').replaceAll('会员','会籍');
+const mapColors = ['#337264', '#95613d', '#496e8e', '#825786', '#927026', '#3e7780', '#9c5360'];
+const routeGroups = D.reduce((runs, sc, i) => {
+  const name = sc.group ? gname(sc.group) : `第 ${Math.floor(i / 10) * 10 + 1}–${Math.min(D.length, Math.floor(i / 10) * 10 + 10)} 站`;
+  if (runs.at(-1)?.name !== name) runs.push({name, scenes: []});
+  runs.at(-1).scenes.push(sc);
+  return runs;
+}, []);
+
+const mapCategories = [...new Set(routeGroups.map(section => section.name))];
+
+function routeMap(done, next) {
+  const rowLimit = 12, rowGap = 32, turn = 12;
+  const rows = [[]];
+  for (const section of routeGroups) {
+    for (let offset = 0; offset < section.scenes.length; offset += rowLimit) {
+      const segment = {...section, scenes: section.scenes.slice(offset, offset + rowLimit)};
+      const row = rows.at(-1);
+      if (row.reduce((count, part) => count + part.scenes.length, 0) + segment.scenes.length > rowLimit) {
+        rows.push([segment]);
+      } else {
+        row.push(segment);
+      }
+    }
+  }
+  const labels = [];
+  const points = rows.flatMap((row, i) => {
+    const count = row.reduce((sum, section) => sum + section.scenes.length, 0);
+    const y = 30 + i * rowGap;
+    let col = 0;
+    return row.flatMap(({name, scenes}) => {
+      const color = mapColors[mapCategories.indexOf(name) % mapColors.length];
+      const segment = scenes.map(sc => {
+        const at = col++ / Math.max(1, count - 1);
+        const x = 33 + (i % 2 ? 1 - at : at) * 324;
+        return {sc, name, color, x, y, row: i, width: Math.min(34, 324 / Math.max(1, count - 1) - 2)};
+      });
+      labels.push({name, color, x: (segment[0].x + segment.at(-1).x) / 2, y: y - 11});
+      return segment;
+    });
+  });
+  const tracks = points.slice(1).map((b, i) => {
+    const a = points[i];
+    const bend = a.x + (a.row % 2 ? -turn : turn);
+    const path = a.y === b.y ? `M${a.x},${a.y}H${b.x}` :
+      `M${a.x},${a.y}Q${bend},${a.y} ${bend},${a.y + turn}V${b.y - turn}Q${bend},${b.y} ${b.x},${b.y}`;
+    const lit = done[a.sc.no] && done[b.sc.no];
+    return `<path class="rail${lit ? ' lit' : ''}${a.name === b.name ? '' : ' transfer'}" d="${path}" style="--rail:${b.color}"/>`;
+  }).join('');
+  const categories = labels.map(({name, color, x, y}) =>
+    `<text class="map-category" x="${x}" y="${y}" style="--rail:${color}">${esc(name)}</text>`).join('');
+  const stops = points.map(({sc, name, color, x, y, width}, i) => {
+    const lit = !!done[sc.no], here = sc === next, number = !i || i === points.length - 1 ||
+      points[i - 1].y !== y || points[i + 1].y !== y;
+    const stationTitle = sc.name;
+    const description = `第 ${+sc.no} 站 ${stationTitle}，${name}${lit ? '，已走过' : here ? '，现在要去' : ''}`;
+    return `<a class="map-stop${lit ? ' lit' : ''}${here ? ' here' : ''}" data-station="${sc.no}" data-name="${esc(stationTitle)}"
+      href="#/s/${sc.no}" aria-label="${esc(description)}"${here ? ' aria-current="step"' : ''} style="--rail:${color}">
+      <rect class="stop-hit" x="${x - width / 2}" y="${y - 13}" width="${width}" height="29"/>
+      ${here ? `<circle class="map-halo" cx="${x}" cy="${y}" r="10"/>` : ''}
+      <circle class="map-dot" cx="${x}" cy="${y}" r="${here ? 6.3 : lit ? 5.1 : 3.7}"/>
+      ${number ? `<text x="${x}" y="${y + 13}" aria-hidden="true">${sc.no}</text>` : ''}</a>`;
+  }).join('');
+  return `<svg class="rail-map" viewBox="0 0 390 ${points.at(-1).y + 22}" aria-label="日本生活 100 站，选择站点可查看场景">
+    <g>${categories}</g><g aria-hidden="true">${tracks}</g>${stops}</svg>`;
+}
+
+function bindStationPreview() {
+  const chart = $app.querySelector('.journey-chart');
+  const map = chart.querySelector('.rail-map');
+  const tip = chart.querySelector('.station-tip');
+  const useTouch = matchMedia('(hover: none)');
+  let shown;
+
+  function hide() {
+    shown?.classList.remove('preview');
+    shown = undefined;
+    tip.hidden = true;
+  }
+  function show(stop, touch = false) {
+    shown?.classList.remove('preview');
+    shown = stop;
+    stop.classList.add('preview');
+    tip.hidden = false;
+    tip.classList.toggle('touch', touch);
+    tip.href = stop.getAttribute('href');
+    tip.querySelector('small').textContent = `第 ${stop.dataset.station} 站`;
+    tip.querySelector('b').textContent = stop.dataset.name;
+    const frame = chart.getBoundingClientRect();
+    const dot = stop.querySelector('.map-dot').getBoundingClientRect();
+    const center = dot.left + dot.width / 2 - frame.left;
+    const half = tip.offsetWidth / 2 + 6;
+    tip.style.left = `${Math.min(frame.width - half, Math.max(half, center))}px`;
+    const below = dot.bottom - frame.top + 7;
+    const above = dot.top - frame.top - tip.offsetHeight - 7;
+    tip.style.top = `${below + tip.offsetHeight <= frame.height - 6 ? below : above}px`;
+  }
+  map.querySelectorAll('.map-stop').forEach(stop => {
+    stop.onpointerenter = event => { if (event.pointerType === 'mouse' && !useTouch.matches) show(stop); };
+    stop.onpointerleave = event => { if (event.pointerType === 'mouse' && !tip.classList.contains('touch')) hide(); };
+    stop.onfocus = () => { if (stop.matches(':focus-visible')) show(stop); };
+    stop.onblur = () => { if (!tip.classList.contains('touch')) hide(); };
+    stop.onclick = event => {
+      const touch = event.detail > 0 && (event.pointerType === 'touch' || useTouch.matches);
+      if (!touch || (shown === stop && tip.classList.contains('touch'))) return;
+      event.preventDefault();
+      show(stop, true);
+    };
+  });
+  chart.closest('.journey').onclick = event => {
+    if (!event.target.closest('.map-stop, .station-tip')) hide();
+  };
+  chart.onkeydown = event => { if (event.key === 'Escape') hide(); };
+}
+
+function gameEntrance() {
+  return `<section class="station-games" id="games739" aria-labelledby="station-games-title">
+    <h2 id="station-games-title">下车玩一会儿</h2>
+    <div class="game-entrances">
+      <a href="game/" class="konbini-link">
+        <span class="konbini-copy"><b>便利店模拟</b><small>今天你值班，客人只说日语。</small><span class="konbini-action">去收银台 ${ic('right', 15)}</span></span>
+        <img src="game/img/clerk.png" alt="" width="122" height="112">
+      </a>
+      <div class="game-side">
+        <a href="game/kuiz.html">${ic('ear', 19)}<span><b>听力抢答</b><small>8 秒听出意思</small></span>${ic('right', 14)}</a>
+        <a href="game/pin.html">${ic('puzzle', 19)}<span><b>拼句子</b><small>拼出日本人的说法</small></span>${ic('right', 14)}</a>
+        <a href="oneday/">${ic('train', 19)}<span><b>在日本过一天</b><small>13 个场景 · 5 种结局</small></span>${ic('right', 14)}</a>
+      </div>
+    </div>
+  </section>`;
+}
+
 function home() {
   const done = store.get('done', {});
   const nDone = D.filter(s => done[s.no]).length;
-  const nDia = D.reduce((a, s) => a + s.dialogues.length, 0);
-  const next = D.find(s => !done[s.no]) || D[0];
-  let h = `<section class="hero">
-    <h1>跟着小雨和阿哲<br><span>在日本生活 ${D.length} 天</span></h1>
-    <p>从下飞机到交朋友，${nDia} 期会话，每句都有原声。看画面听原音，跟读打分，再听写核对。</p>
-    <a class="next" href="#/s/${next.no}" style="--c:${lineOf(next)}">
-      <span class="next-pic" style="background-image:url(img/${next.no}-1.jpg)"></span>
-      <span class="next-txt"><small>${nDone ? '接着学' : '第一站'}</small><b>${esc(next.name)}</b></span>
-      <span class="next-go">${ic('right', 18)}</span>
-    </a>
-    <div class="meter"><span style="width:${nDone / D.length * 100}%"></span></div>
-    <div class="meter-t">已经走过 ${nDone} 站，还剩 ${D.length - nDone} 站</div>
-    ${cal()}
-    <a class="next" href="#/fav" style="--c:#e3a948;margin-top:14px">
-      <span class="next-pic" style="display:flex;align-items:center;justify-content:center;font-size:30px;background:#fbefd2">⭐</span>
-      <span class="next-txt"><small>收藏的句子和单词，随时复习</small><b>我的收藏　${favs().length} 条</b></span>
-      <span class="next-go">${ic('right', 18)}</span>
-    </a>
-    <div class="games"><div class="games-h">🎁 赠送 4 个小游戏<small>学累了来玩一局</small></div><div class="games-row">
-      <a href="game/" style="--g:#fbe3e1"><i>🏪</i><b>便利店模拟</b><small>当店员，顾客只说日语</small></a>
-      <a href="game/kuiz.html" style="--g:#dceaf2"><i>⚡</i><b>听力抢答</b><small>8 秒听出意思</small></a>
-      <a href="game/pin.html" style="--g:#dcefd8"><i>🧩</i><b>拼句子</b><small>拼出日本人的说法</small></a>
-      <a href="oneday/" style="--g:#efe4f5"><i>🗾</i><b>在日本过一天</b><small>13 个场景 · 5 种结局</small></a>
-    </div></div>
-  </section><div class="route">`;
-  let g = '';
-  D.forEach(s => {
-    if (s.group !== g) { g = s.group; h += `<div class="line-name" style="--c:${lineOf(s)}"><span>${esc(gname(g))}</span></div>`; }
-    h += `<a class="stop${done[s.no] ? ' done' : ''}${s === next ? ' here' : ''}" href="#/s/${s.no}" style="--c:${lineOf(s)}">
-      <span class="dot"></span>
-      <span class="pic" style="background-image:url(img/${s.no}-1.jpg)"></span>
-      <span class="txt"><small>第 ${+s.no} 站${done[s.no] ? '　已学完' : ''}</small><b>${esc(s.name)}</b><em>会话 ${s.dialogues.length} 期　词汇 ${s.vocab.length} 个</em></span>
-    </a>`;
-  });
-  $app.innerHTML = h + '</div>';
+  const next = D.find(s => !done[s.no]);
+  const target = next || D[0];
+  const state = next ? `${nDone ? '下一站' : '第一站'} · ${target.no}` : '全线走完';
+  $app.innerHTML = `<section class="journey" data-guide-home aria-labelledby="journey-title">
+    <div class="journey-info">
+      <p class="journey-greeting" id="journey-title">${nDone ? `你在日本走到第 ${nDone} 站了` : `你在日本的 ${D.length} 站，从入境审查开始`}</p>
+      <p class="journey-count" aria-label="已走过 ${nDone} 站，共 ${D.length} 站"><strong>${nDone}</strong><span> / ${D.length} 站已走过</span></p>
+    </div>
+    <div class="journey-chart">
+      ${routeMap(done, next)}
+      <a class="station-tip" tabindex="-1" hidden><span><small></small><b></b></span>${ic('right', 15)}</a>
+      <div class="map-key" aria-hidden="true"><span><i class="key-here"></i>下一站</span><span><i class="key-done"></i>已走过</span><span><i></i>还没走</span></div>
+    </div>
+    <div class="journey-actions">
+      <a class="journey-next" href="#/s/${target.no}"><span><small>${state}${next?.group ? ' · '+esc(gname(next.group)) : ''}</small><b>${next ? esc(shadowName739(target.name)) : '重走第一站'}</b></span>${ic('right', 20)}</a>
+      <label class="journey-lookup"><span>按场景找站</span>
+        <select aria-label="按场景找站" id="station-select"><option value="">选一站</option>
+        ${routeGroups.map(({name, scenes}) => `<optgroup label="${esc(name)}">${scenes.map(sc =>
+          `<option value="${sc.no}">${sc.no} ${esc(shadowName739(sc.name))}${done[sc.no] ? ' · 已走过' : ''}</option>`).join('')}</optgroup>`).join('')}
+        </select>
+      </label>
+    </div>
+  </section>
+  ${gameEntrance()}
+  <div class="journey-tools">${cal()}<a class="journey-fav" href="#/fav">${ic('star', 20)}<b>我的收藏</b><span>${favs().length} 条</span>${ic('right', 16)}</a></div>
+  <details class="journey-list"><summary>浏览全部场景</summary><div class="route">
+  ${routeGroups.map(({name, scenes}) => `<div class="line-name" style="--c:${lineOf(scenes[0])}"><span>${esc(name)}</span></div>` +
+    scenes.map(s => `<a class="stop${done[s.no] ? ' done' : ''}${s === next ? ' here' : ''}" href="#/s/${s.no}" style="--c:${lineOf(s)}">
+      <span class="dot"></span><img class="pic" src="img/${s.no}-1.jpg" loading="lazy" alt="" width="104" height="65">
+      <span class="txt"><small>第 ${+s.no} 站${done[s.no] ? '　已学完' : ''}</small><b>${esc(shadowName739(s.name))}</b><em>会话 ${s.dialogues.length} 期　词汇 ${s.vocab.length} 个</em></span>
+    </a>`).join('')).join('')}
+  </div></details>`;
+  bindStationPreview();
+  document.getElementById('station-select').onchange = event => {
+    if (event.target.value) location.hash = '#/s/' + event.target.value;
+  };
 }
 
 // ---------- scene ----------
@@ -482,9 +775,9 @@ function bindPl(B) { B.querySelectorAll('[data-a]').forEach(b => b.onclick = () 
 function cal() {
   const d = new Set(store.get('days', [])), t = new Date(), w = (t.getDay() + 6) % 7, mon = new Date(t); mon.setDate(t.getDate() - w);
   const cells = '一二三四五六日'.split('').map((n, i) => { const x = new Date(mon); x.setDate(mon.getDate() + i); const k = day(x);
-    return `<span class="${d.has(k) ? 'ok' : ''}${i === w ? ' today' : ''}"><small>${n}</small><i>${d.has(k) ? '✓' : x.getDate()}</i></span>`; }).join('');
+    return `<span class="${d.has(k) ? 'ok' : ''}${i === w ? ' today' : ''}"><small>${n}</small><i>${d.has(k) ? ic('check', 14) : x.getDate()}</i></span>`; }).join('');
   const s = streak(), today = d.has(day(t));
-  return `<div class="cal"><div class="cal-h"><b>📅 已连续学习 ${s} 天</b><small>累计 ${d.size} 天${today ? '　今天已打卡 ✓' : '　今天还没学'}</small></div><div class="cal-w">${cells}</div></div>`;
+  return `<div class="cal"><div class="cal-h"><b>${ic('calendar', 17)}已连续学习 ${s} 天</b><small>累计 ${d.size} 天${today ? '　今天已打卡' : '　今天还没学'}</small></div><div class="cal-w">${cells}</div></div>`;
 }
 
 // ---------- 我的收藏 ----------
@@ -504,9 +797,9 @@ function favPage(practice) {
     S.forEach(x => x.line.fk = x.k);
     drill(document.getElementById('mode'), {lines: S.map(x => x.line)}, false); return;
   }
-  if (!F.length) h += `<p class="intro">还没有收藏。学的时候看到想记住的句子、单词，点旁边的 ☆ 就会存到这里。</p>`;
+  if (!F.length) h += `<p class="intro">还没有收藏。学的时候看到想记住的句子、单词，点旁边的星标就会存到这里。</p>`;
   else {
-    h += `<div class="fav-btns"><a class="btn primary fav-go" href="#/fav/c">🃏 卡片复习 ${F.length} 个</a>${S.length ? `<a class="btn primary fav-go" href="#/fav/p">${ic('mic', 16)}拿 ${S.length} 句来跟读</a>` : ''}</div>`;
+    h += `<div class="fav-btns"><a class="btn primary fav-go" href="#/fav/c">${ic('cards', 16)}卡片复习 ${F.length} 个</a>${S.length ? `<a class="btn primary fav-go" href="#/fav/p">${ic('mic', 16)}拿 ${S.length} 句来跟读</a>` : ''}</div>`;
     [['d', '会话句子'], ['x', '日本人怎么说'], ['l', '听不懂的日语'], ['v', '场景词汇']].forEach(([t, n]) => {
       const L = F.filter(x => x.t === t); if (!L.length) return;
       h += `<h3 class="fav-h">${n}<span>${L.length}</span></h3>` + L.map(x => `<article class="card fav">${star(x.k)}
@@ -533,7 +826,7 @@ function cardPage() {
   const B = document.getElementById('cd');
   const draw = () => {
     if (i >= Q.length) {
-      B.innerHTML = `<div class="card cd-end"><div class="cd-big">${miss.length ? '💪' : '🎉'}</div><b>这一轮：记住 ${got} 个，没记住 ${miss.length} 个</b>
+      B.innerHTML = `<div class="card cd-end"><div class="cd-big">${ic(miss.length ? 'loop' : 'check', 36)}</div><b>这一轮：记住 ${got} 个，没记住 ${miss.length} 个</b>
         ${miss.length ? `<button class="btn primary" id="again">再看一遍没记住的 ${miss.length} 个</button>` : ''}<a class="btn" href="#/fav">回到我的收藏</a></div>`;
       const a = document.getElementById('again'); if (a) a.onclick = () => { Q = miss; miss = []; got = 0; i = 0; draw(); };
       return;
@@ -544,7 +837,7 @@ function cardPage() {
       <div class="card cd" id="flip"><div class="cd-f"><div class="ja">${x.ja}</div>${pl(x.a)}</div>
         <div class="cd-b"><div class="zh">${esc(x.zh)}</div>${x.ex ? `<div class="ja s">${R(x.ex, 'ex')}</div><div class="zh">${esc(x.ex.exzh)}</div>` : ''}
         <small class="from">第 ${+x.sc.no} 站 · ${esc(x.sc.name)}</small></div><p class="cd-tip">先想一想意思，再点卡片翻过来</p></div>
-      <div class="cd-btns"><button class="btn" id="no" disabled>😵 没记住</button><button class="btn primary" id="yes" disabled>😊 记住了</button></div>`;
+      <div class="cd-btns"><button class="btn" id="no" disabled>没记住</button><button class="btn primary" id="yes" disabled>${ic('check', 16)}记住了</button></div>`;
     const c = document.getElementById('flip');
     c.onclick = e => { if (e.target.closest('[data-a]')) return; c.classList.add('on'); document.getElementById('no').disabled = document.getElementById('yes').disabled = false; };
     bindPl(B); play(x.a);
@@ -555,4 +848,9 @@ function cardPage() {
   draw();
 }
 
+Guide739.enable('nihongo-seikatsu', '#/', () => [
+  ['header a[href="#/catalogue"]','会话目录','机场、便利店和租房都能按场景找。点一段就开始练。'],
+  ['.journey-next','接着上次的场景','打开一站就能听原声，再对照着开口说。'],
+  ['header a[href="#/fav"]','我的收藏','练习时收藏的句子和词都在这里。'],
+]);
 route();
